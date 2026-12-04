@@ -6,11 +6,11 @@ public class InkPainter : MonoBehaviour
 
 {
 
-    [Header("インクのPrefab")]
+    [Header("インクのPrefab(単色)")]
 
     public GameObject inkPrefab;
 
-    public LayerMask surfaceMask = ~0;      // 床・壁のレイヤー(ボール自身は外すのが理想)
+    public LayerMask surfaceMask = ~0;
 
     [Header("軌跡")]
 
@@ -18,9 +18,9 @@ public class InkPainter : MonoBehaviour
 
     public Vector2 trailScale = new Vector2(0.3f, 0.6f);
 
-    public float surfaceOffset = 0.01f;     // 面から浮かせる量(Zファイト防止)
+    public float surfaceOffset = 0.01f;
 
-    public float contactTolerance = 0.08f;  // 接触点がボール表面からこれ以上離れていたら無視
+    public float contactTolerance = 0.08f;
 
     [Header("衝突時の飛び散り")]
 
@@ -32,9 +32,11 @@ public class InkPainter : MonoBehaviour
 
     public Vector2 splashScale = new Vector2(0.2f, 0.8f);
 
-    [Header("インク総数の上限(古い順に消す)")]
+    [Header("追従")]
 
-    public int maxInk = 600;
+    [Tooltip("ONなら、当たった面のオブジェクトの子にして一緒に動かす")]
+
+    public bool parentToSurface = true;
 
     Vector3 lastDropPos;
 
@@ -42,7 +44,7 @@ public class InkPainter : MonoBehaviour
 
     SphereCollider sphere;
 
-    readonly Queue<GameObject> inkQueue = new Queue<GameObject>();
+    readonly List<RaycastHit> tmpHits = new List<RaycastHit>();
 
     float Radius
 
@@ -82,7 +84,21 @@ public class InkPainter : MonoBehaviour
 
     }
 
-    // 接触中(空中では呼ばれない+ゴースト接触は弾く)
+    bool Consume(float cost)
+
+    {
+
+        var gm = GameManager.Instance;
+
+        return gm == null || gm.TryConsumeInk(cost);
+
+    }
+
+    float TrailCost => GameManager.Instance != null ? GameManager.Instance.trailCost : 0f;
+
+    float SplashCost => GameManager.Instance != null ? GameManager.Instance.splashCost : 0f;
+
+    // ---------- 軌跡 ----------
 
     void OnCollisionStay(Collision collision)
 
@@ -90,25 +106,23 @@ public class InkPainter : MonoBehaviour
 
         if ((transform.position - lastDropPos).sqrMagnitude < dropDistance * dropDistance) return;
 
-        bool placed = false;
+        tmpHits.Clear();
 
         for (int i = 0; i < collision.contactCount; i++)
 
-        {
+            if (TryGetSurface(collision.GetContact(i), out RaycastHit hit)) tmpHits.Add(hit);
 
-            if (!TryGetSurface(collision.GetContact(i), out RaycastHit hit)) continue;
+        if (tmpHits.Count == 0) return;
 
-            PlaceInk(hit, Random.Range(trailScale.x, trailScale.y));
+        if (!Consume(TrailCost)) return;
 
-            placed = true;
+        foreach (var h in tmpHits) PlaceInk(h, Random.Range(trailScale.x, trailScale.y));
 
-        }
-
-        if (placed) lastDropPos = transform.position;
+        lastDropPos = transform.position;
 
     }
 
-    // 衝突の瞬間:接触面(床でも壁でも)の接平面に沿って飛び散らせる
+    // ---------- 衝突の飛び散り ----------
 
     void OnCollisionEnter(Collision collision)
 
@@ -121,6 +135,8 @@ public class InkPainter : MonoBehaviour
         {
 
             if (!TryGetSurface(collision.GetContact(c), out RaycastHit baseHit)) continue;
+
+            if (!Consume(SplashCost)) return;
 
             Vector3 n = baseHit.normal;
 
@@ -148,13 +164,11 @@ public class InkPainter : MonoBehaviour
 
             PlaceInk(baseHit, Random.Range(trailScale.x, trailScale.y));
 
-            break; // 1接触点で十分(複数面同時なら外してもOK)
+            break;
 
         }
 
     }
-
-    // ボール中心→接触点方向にレイを撃って、実際の面の位置・法線を得る
 
     bool TryGetSurface(ContactPoint cp, out RaycastHit hit)
 
@@ -168,15 +182,13 @@ public class InkPainter : MonoBehaviour
 
         float dist = toContact.magnitude;
 
-        // 接触点がボール表面から離れている=ゴースト接触
-
         if (dist > Radius + contactTolerance) return false;
 
         if (dist < 0.0001f) return false;
 
         Vector3 dir = toContact / dist;
 
-        Vector3 origin = center + dir * (Radius * 0.5f); // ボール内側から撃つ
+        Vector3 origin = center + dir * (Radius * 0.5f);
 
         return RaycastNearest(origin, dir, Radius * 0.5f + contactTolerance + 0.1f, out hit);
 
@@ -208,6 +220,8 @@ public class InkPainter : MonoBehaviour
 
     }
 
+    // ---------- インク生成(消さずに残す) ----------
+
     void PlaceInk(RaycastHit hit, float scale)
 
     {
@@ -216,27 +230,61 @@ public class InkPainter : MonoBehaviour
 
         Vector3 pos = hit.point + hit.normal * surfaceOffset;
 
-        // QuadのZ+を面の奥へ向ける(=表側(-Z)が法線方向を向く)
-
         Quaternion rot = Quaternion.AngleAxis(Random.Range(0f, 360f), hit.normal)
 
                        * Quaternion.LookRotation(-hit.normal);
 
         GameObject ink = Instantiate(inkPrefab, pos, rot);
 
-        ink.transform.localScale = new Vector3(scale, scale, 1f);
-
-        inkQueue.Enqueue(ink);
-
-        if (inkQueue.Count > maxInk)
+        if (parentToSurface && hit.transform != null && hit.transform != transform)
 
         {
 
-            var old = inkQueue.Dequeue();
+            ink.transform.SetParent(hit.transform, true); // ワールド位置・向きを維持
 
-            if (old != null) Destroy(old);
+            SetWorldScale(ink.transform, hit.transform, scale);
 
         }
+
+        else
+
+        {
+
+            ink.transform.localScale = new Vector3(scale, scale, 1f);
+
+        }
+
+    }
+
+    // 親のスケールに関係なく、ワールドでの大きさが scale になるように localScale を決める
+
+    static void SetWorldScale(Transform ink, Transform parent, float scale)
+
+    {
+
+        Vector3 ps = parent.lossyScale;
+
+        float Eff(Vector3 localAxis)
+
+        {
+
+            // インクの各軸が、親のどの軸の方向を向いているかを見て、伸び率を求める
+
+            Vector3 d = parent.InverseTransformDirection(ink.TransformDirection(localAxis)).normalized;
+
+            float x = d.x * ps.x, y = d.y * ps.y, z = d.z * ps.z;
+
+            return Mathf.Max(0.0001f, Mathf.Sqrt(x * x + y * y + z * z));
+
+        }
+
+        ink.localScale = new Vector3(
+
+            scale / Eff(Vector3.right),
+
+            scale / Eff(Vector3.up),
+
+            1f / Eff(Vector3.forward));
 
     }
 

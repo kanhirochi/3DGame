@@ -1,152 +1,403 @@
-using UnityEngine;
-// Unity‚ÌInputSystem‚ğg—p‚·‚é
+ï»¿using UnityEngine;
+
+// Unityã®InputSystemã‚’ä½¿ç”¨ã™ã‚‹
+
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// ƒ{[ƒ‹‚ğ AddForce ‚Å“]‚ª‚·ƒXƒNƒŠƒvƒg
+
+/// ãƒœãƒ¼ãƒ«ã‚’ AddForce ã§è»¢ãŒã™ã‚¹ã‚¯ãƒªãƒ—ãƒˆ
+
+/// å£ã‚„åœ°é¢ï¼ˆGround ãƒ¬ã‚¤ãƒ¤ãƒ¼ï¼‰ã«ã¶ã¤ã‹ã£ãŸã¨ãã€å‹¢ã„ã«å¿œã˜ãŸéŸ³ã‚’é³´ã‚‰ã™
+
 /// </summary>
+
 public class Player : MonoBehaviour
+
 {
-    [Header("“]‚ª‚è -- —Í‚Ì‹­‚³")]
+
+    [Header("è»¢ãŒã‚Š -- åŠ›ã®å¼·ã•")]
+
     [SerializeField] float moveForce = 12f;
-    [Header("“]‚ª‚è -- ‘¬‚³‚ÌãŒÀi”²‚¯–h~‚É‚àŒø‚­j")]
+
+    [Header("è»¢ãŒã‚Š -- é€Ÿã•ã®ä¸Šé™ï¼ˆæŠœã‘é˜²æ­¢ã«ã‚‚åŠ¹ãï¼‰")]
+
     [SerializeField] float maxSpeed = 10f;
-    [Header("ƒWƒƒƒ“ƒv -- ˆêu‚Ì—Íig‚í‚È‚¢‚È‚ç 0j")]
+
+    [Header("ã‚¸ãƒ£ãƒ³ãƒ— -- ä¸€ç¬ã®åŠ›ï¼ˆä½¿ã‚ãªã„ãªã‚‰ 0ï¼‰")]
+
     [SerializeField] float jumpImpulse = 5f;
-    [Header("Ú’n”»’è -- ‘«Œ³‚©‚ç‚Ì‹——£iƒ{[ƒ‹”¼Œa‚æ‚è­‚µ‘å‚«‚ßj")]
+
+    [Header("æ¥åœ°åˆ¤å®š -- è¶³å…ƒã‹ã‚‰ã®è·é›¢ï¼ˆãƒœãƒ¼ãƒ«åŠå¾„ã‚ˆã‚Šå°‘ã—å¤§ãã‚ï¼‰")]
+
     [SerializeField] float groundCheckDistance = 0.6f;
-    [Header("Ú’n”»’è -- ’n–Ê‚Æ‚İ‚È‚·ƒŒƒCƒ„[")]
+
+    [Header("æ¥åœ°åˆ¤å®šãƒ»è¡çªéŸ³ -- åœ°é¢ã‚„å£ã¨ã¿ãªã™ãƒ¬ã‚¤ãƒ¤ãƒ¼ï¼ˆGroundï¼‰")]
+
     [SerializeField] LayerMask groundLayers;
-    [Header("ƒJƒƒ‰i—Í‚ğ‰Á‚¦‚é‘O•ûŒü‚ÌŠî€B–¢İ’è‚È‚ç Main Cameraj")]
+
+    [Header("ã‚«ãƒ¡ãƒ©ï¼ˆåŠ›ã‚’åŠ ãˆã‚‹å‰æ–¹å‘ã®åŸºæº–ã€‚æœªè¨­å®šãªã‚‰ Main Cameraï¼‰")]
+
     [SerializeField] Transform cameraTransform;
 
+    [Header("è¡çªéŸ³ -- é³´ã‚‰ã™éŸ³")]
+
+    [SerializeField] AudioClip hitClip;
+
+    [Header("è¡çªéŸ³ -- é³´ã‚‰ã™æœ€ä½ã®è¡çªã®å¼·ã•ï¼ˆè»¢ãŒã£ã¦ã„ã‚‹ã ã‘ã§ã¯é³´ã‚‰ã•ãªã„ï¼‰")]
+
+    [SerializeField] float minImpactSpeed = 2f;
+
+    [Header("è¡çªéŸ³ -- ã“ã®å¼·ã•ã§æœ€å¤§éŸ³é‡ã«ãªã‚‹")]
+
+    [SerializeField] float maxImpactSpeed = 10f;
+
+    [Header("è¡çªéŸ³ -- æœ€å¤§éŸ³é‡")]
+
+    [SerializeField, Range(0f, 1f)] float maxHitVolume = 1f;
+
+    [Header("è¡çªéŸ³ -- æœ€å°éŸ³é‡ï¼ˆå¼±ã„è¡çªã®ã¨ãã®éŸ³é‡ã®å‰²åˆï¼‰")]
+
+    [SerializeField, Range(0f, 1f)] float minHitVolumeRate = 0.2f;
+
+    [Header("è¡çªéŸ³ -- é€£ç¶šã§é³´ã‚‰ã•ãªã„é–“éš”ï¼ˆç§’ï¼‰")]
+
+    [SerializeField] float hitSoundCooldown = 0.1f;
+
+    [Header("è¡çªéŸ³ -- éŸ³ã®é«˜ã•ã®ã°ã‚‰ã¤ãï¼ˆ0 ã§ã°ã‚‰ã¤ããªã—ï¼‰")]
+
+    [SerializeField, Range(0f, 0.3f)] float pitchRandomRange = 0.05f;
+
     Rigidbody rigidBody;
+
+    AudioSource audioSource;
+
     InputAction moveAction;
+
     InputAction jumpAction;
+
     Vector2 moveInput;
-    bool isGrounded; // ’n–Ê‚ÉÚ‚µ‚Ä‚¢‚é‚©
+
+    bool isGrounded;        // åœ°é¢ã«æ¥ã—ã¦ã„ã‚‹ã‹
+
+    float lastHitSoundTime; // æœ€å¾Œã«éŸ³ã‚’é³´ã‚‰ã—ãŸæ™‚åˆ»
 
     /// <summary>
-    /// ƒIƒuƒWƒFƒNƒg‚ª“Ç‚İ‚Ü‚ê‚½‚Æ‚«AŒÄ‚Î‚ê‚é
+
+    /// ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆãŒèª­ã¿è¾¼ã¾ã‚ŒãŸã¨ãã€å‘¼ã°ã‚Œã‚‹
+
     /// </summary>
+
     void Awake()
+
     {
+
         rigidBody = GetComponent<Rigidbody>();
+
         moveAction = InputSystem.actions.FindAction("Player/Move");
+
         jumpAction = InputSystem.actions.FindAction("Player/Jump");
+
         if (cameraTransform == null && Camera.main != null)
+
         {
+
             cameraTransform = Camera.main.transform;
+
         }
+
+        // éŸ³ã‚’é³´ã‚‰ã™ AudioSourceï¼ˆç„¡ã‘ã‚Œã°è‡ªå‹•ã§è¿½åŠ ã™ã‚‹ï¼‰
+
+        audioSource = GetComponent<AudioSource>();
+
+        if (audioSource == null)
+
+        {
+
+            audioSource = gameObject.AddComponent<AudioSource>();
+
+        }
+
+        audioSource.playOnAwake = false;
+
+        audioSource.spatialBlend = 0f; // 2D ã®éŸ³ï¼ˆè·é›¢ã§å°ã•ããªã‚‰ãªã„ï¼‰
+
     }
 
     /// <summary>
-    /// ƒIƒuƒWƒFƒNƒg‚âƒXƒNƒŠƒvƒg‚ª—LŒø‚É‚È‚Á‚½
+
+    /// ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆã‚„ã‚¹ã‚¯ãƒªãƒ—ãƒˆãŒæœ‰åŠ¹ã«ãªã£ãŸæ™‚
+
     /// </summary>
+
     void OnEnable()
+
     {
+
         moveAction.Enable();
+
         if (jumpAction != null)
+
         {
+
             jumpAction.Enable();
+
         }
+
     }
 
     /// <summary>
-    /// ƒIƒuƒWƒFƒNƒg‚âƒXƒNƒŠƒvƒg‚ª–³ŒøEÁ‚¦‚é‚Æ‚«‚ÉŒÄ‚Î‚ê‚é
+
+    /// ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆã‚„ã‚¹ã‚¯ãƒªãƒ—ãƒˆãŒç„¡åŠ¹ãƒ»æ¶ˆãˆã‚‹ã¨ãã«å‘¼ã°ã‚Œã‚‹
+
     /// </summary>
+
     void OnDisable()
+
     {
+
         moveAction.Disable();
+
         if (jumpAction != null)
+
         {
+
             jumpAction.Disable();
+
         }
+
     }
 
     /// <summary>
-    /// –ˆƒtƒŒ[ƒ€ŒÄ‚Î‚ê‚é
+
+    /// æ¯ãƒ•ãƒ¬ãƒ¼ãƒ å‘¼ã°ã‚Œã‚‹
+
     /// </summary>
+
     void Update()
+
     {
+
         moveInput = moveAction.ReadValue<Vector2>();
+
         UpdateGrounded();
+
         TryJump();
+
     }
 
     /// <summary>
-    /// ˆê’èŠÔŠu‚ÅA•¨—‚ÌŒvZ‚Ì‘O‚ÉŒÄ‚Î‚ê‚é
+
+    /// ä¸€å®šé–“éš”ã§ã€ç‰©ç†ã®è¨ˆç®—ã®å‰ã«å‘¼ã°ã‚Œã‚‹
+
     /// </summary>
+
     void FixedUpdate()
+
     {
-        // ƒJƒƒ‰‚Ì…•½•ûŒü‚ğŠî€‚ÉA‘OŒã¶‰E‚Ì—Í‚ÌŒü‚«‚ğì‚é
+
+        // ã‚«ãƒ¡ãƒ©ã®æ°´å¹³æ–¹å‘ã‚’åŸºæº–ã«ã€å‰å¾Œå·¦å³ã®åŠ›ã®å‘ãã‚’ä½œã‚‹
+
         Vector3 forward = cameraTransform.forward;
+
         Vector3 right = cameraTransform.right;
+
         forward.y = 0f;
+
         right.y = 0f;
+
         forward.Normalize();
+
         right.Normalize();
 
         Vector3 forceDir = forward * moveInput.y + right * moveInput.x;
+
         if (forceDir.sqrMagnitude > 1f)
+
         {
+
             forceDir.Normalize();
+
         }
 
-        // —Í‚ğ‰Á‚¦‚Ä“]‚ª‚·iForce = Œp‘±“I‚È‰Á‘¬j
+        // åŠ›ã‚’åŠ ãˆã¦è»¢ãŒã™ï¼ˆForce = ç¶™ç¶šçš„ãªåŠ é€Ÿï¼‰
+
         rigidBody.AddForce(forceDir * moveForce, ForceMode.Force);
 
-        // …•½•ûŒü‚Ì‘¬‚³‚¾‚¯ãŒÀ‚ğŠ|‚¯‚éi‘¬‚·‚¬‚é‚Æ”²‚¯‚â‚·‚¢j
+        // æ°´å¹³æ–¹å‘ã®é€Ÿã•ã ã‘ä¸Šé™ã‚’æ›ã‘ã‚‹ï¼ˆé€Ÿã™ãã‚‹ã¨æŠœã‘ã‚„ã™ã„ï¼‰
+
         Vector3 velocity = rigidBody.linearVelocity;
+
         Vector3 horizontal = new Vector3(velocity.x, 0f, velocity.z);
+
         if (horizontal.magnitude > maxSpeed)
+
         {
+
             horizontal = horizontal.normalized * maxSpeed;
+
             rigidBody.linearVelocity = new Vector3(horizontal.x, velocity.y, horizontal.z);
+
         }
+
     }
 
     /// <summary>
-    /// ^‰º‚É’Z‚¢ü‚ğ”ò‚Î‚µA’n–ÊƒŒƒCƒ„[‚É“–‚½‚Á‚Ä‚¢‚ê‚ÎÚ’n‚Æ‚·‚é
+
+    /// ä½•ã‹ã«ã¶ã¤ã‹ã£ãŸç¬é–“ã«å‘¼ã°ã‚Œã‚‹ï¼ˆå£ãƒ»ç€åœ°ã©ã¡ã‚‰ã‚‚ã“ã“ã§é³´ã‚‰ã™ï¼‰
+
     /// </summary>
+
+    void OnCollisionEnter(Collision collision)
+
+    {
+
+        // Ground ãƒ¬ã‚¤ãƒ¤ãƒ¼ä»¥å¤–ã¯ç„¡è¦–ã™ã‚‹
+
+        int layerBit = 1 << collision.gameObject.layer;
+
+        if ((groundLayers.value & layerBit) == 0)
+
+        {
+
+            return;
+
+        }
+
+        PlayHitSound(collision.relativeVelocity.magnitude);
+
+    }
+
+    /// <summary>
+
+    /// ã¶ã¤ã‹ã£ãŸå¼·ã•ã«å¿œã˜ãŸéŸ³é‡ã§ã€è¡çªéŸ³ã‚’é³´ã‚‰ã™
+
+    /// </summary>
+
+    void PlayHitSound(float impactSpeed)
+
+    {
+
+        if (hitClip == null)
+
+        {
+
+            return;
+
+        }
+
+        // å¼±ã„è¡çªï¼ˆè»¢ãŒã£ã¦ã„ã‚‹ã ã‘ãƒ»ç´°ã‹ã„ãƒã‚¦ãƒ³ãƒ‰ï¼‰ã§ã¯é³´ã‚‰ã•ãªã„
+
+        if (impactSpeed < minImpactSpeed)
+
+        {
+
+            return;
+
+        }
+
+        // çŸ­æ™‚é–“ã«é€£ç¶šã§é³´ã‚Šã™ããªã„ã‚ˆã†ã«ã™ã‚‹
+
+        if (Time.time - lastHitSoundTime < hitSoundCooldown)
+
+        {
+
+            return;
+
+        }
+
+        lastHitSoundTime = Time.time;
+
+        // å¼·ã„ã»ã©å¤§ãã„éŸ³ã«ã™ã‚‹ï¼ˆæœ€ä½ã€œæœ€å¤§ã®é–“ã§ 0ã€œ1 ã«å¤‰æ›ï¼‰
+
+        float t = Mathf.InverseLerp(minImpactSpeed, maxImpactSpeed, impactSpeed);
+
+        float volume = Mathf.Lerp(minHitVolumeRate, 1f, t) * maxHitVolume;
+
+        // æ¯å›å°‘ã—ã ã‘éŸ³ã®é«˜ã•ã‚’å¤‰ãˆã¦ã€å˜èª¿ã«èã“ãˆãªã„ã‚ˆã†ã«ã™ã‚‹
+
+        audioSource.pitch = 1f + Random.Range(-pitchRandomRange, pitchRandomRange);
+
+        audioSource.PlayOneShot(hitClip, volume);
+
+    }
+
+    /// <summary>
+
+    /// çœŸä¸‹ã«çŸ­ã„ç·šã‚’é£›ã°ã—ã€åœ°é¢ãƒ¬ã‚¤ãƒ¤ãƒ¼ã«å½“ãŸã£ã¦ã„ã‚Œã°æ¥åœ°ã¨ã™ã‚‹
+
+    /// </summary>
+
     void UpdateGrounded()
+
     {
-        // ‹…‚Ì’†S‚©‚ç­‚µ‰º‚Ö Ray ‚ğ”ò‚Î‚·i©•ª‚Ì Collider ‚É“–‚½‚ç‚È‚¢‚æ‚¤A­‚µŠO‘¤‚©‚çj
+
+        // çƒã®ä¸­å¿ƒã‹ã‚‰å°‘ã—ä¸‹ã¸ Ray ã‚’é£›ã°ã™ï¼ˆè‡ªåˆ†ã® Collider ã«å½“ãŸã‚‰ãªã„ã‚ˆã†ã€å°‘ã—å¤–å´ã‹ã‚‰ï¼‰
+
         Vector3 origin = transform.position + Vector3.up * 0.05f;
+
         isGrounded = Physics.Raycast(origin, Vector3.down, groundCheckDistance, groundLayers);
+
     }
 
     /// <summary>
-    /// ’n–Ê‚É‚¢‚é‚Æ‚«‚¾‚¯AƒWƒƒƒ“ƒvƒ{ƒ^ƒ“‚ÌuŠÔ‚Éã‚Ö Impulse ‚ğ‰Á‚¦‚éi‰Á“_j
+
+    /// åœ°é¢ã«ã„ã‚‹ã¨ãã ã‘ã€ã‚¸ãƒ£ãƒ³ãƒ—ãƒœã‚¿ãƒ³ã®ç¬é–“ã«ä¸Šã¸ Impulse ã‚’åŠ ãˆã‚‹
+
     /// </summary>
+
     void TryJump()
+
     {
+
         if (jumpAction == null || jumpImpulse <= 0f)
+
         {
+
             return;
+
         }
+
         if (!jumpAction.WasPressedThisFrame())
+
         {
+
             return;
+
         }
-        // ‹ó’†‚Å‚Í’µ‚Î‚È‚¢i˜A‘±ƒWƒƒƒ“ƒv–h~j
+
+        // ç©ºä¸­ã§ã¯è·³ã°ãªã„ï¼ˆé€£ç¶šã‚¸ãƒ£ãƒ³ãƒ—é˜²æ­¢ï¼‰
+
         if (!isGrounded)
+
         {
+
             return;
+
         }
-        // Impulse ‚Íˆêu‚¾‚¯—Í‚ğ‰Á‚¦‚é
+
+        // Impulse ã¯ä¸€ç¬ã ã‘åŠ›ã‚’åŠ ãˆã‚‹
+
         rigidBody.AddForce(Vector3.up * jumpImpulse, ForceMode.Impulse);
+
     }
 
     /// <summary>
-    /// Scene ƒrƒ…[‚Å‘I‚ñ‚Å‚¢‚é‚Æ‚«AÚ’n”»’è‚Ìü‚ğ—Î‚Å•\¦‚·‚é
+
+    /// Scene ãƒ“ãƒ¥ãƒ¼ã§é¸ã‚“ã§ã„ã‚‹ã¨ãã€æ¥åœ°åˆ¤å®šã®ç·šã‚’ç·‘ã§è¡¨ç¤ºã™ã‚‹
+
     /// </summary>
+
     void OnDrawGizmosSelected()
+
     {
+
         Gizmos.color = Color.green;
+
         Vector3 origin = transform.position + Vector3.up * 0.05f;
+
         Gizmos.DrawLine(origin, origin + Vector3.down * groundCheckDistance);
+
     }
+
 }
-
-
